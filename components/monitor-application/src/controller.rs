@@ -203,7 +203,7 @@ mod tests {
 
     use super::*;
 
-    const DEV1: &str = "sntns:iot:test:acme:thing:DEV1";
+    const DEV1: &str = "sntns:remora:test:acme:device:DEV1";
     const SYSTEM: &str = "sntns:catalog:test:acme:schema:remora-monitoring-system-v1";
     const HEALTH: &str = "sntns:catalog:test:acme:schema:remora-monitoring-health-v1";
     const HEARTBEAT: &str = "sntns:catalog:test:acme:schema:remora-device-heartbeat";
@@ -291,7 +291,7 @@ mod tests {
         // Another device, whose name only starts the same.
         gateway.store_point(
             DEFAULT_BUCKET,
-            "sntns:iot:test:acme:thing:DEV10",
+            "sntns:remora:test:acme:device:DEV10",
             SYSTEM,
             "1970-01-01T00:09:00Z",
             json!({}),
@@ -359,7 +359,7 @@ mod tests {
         // monitoring.
         gateway.store_point(
             DEFAULT_BUCKET,
-            "sntns:iot:test:acme:thing:DEV2",
+            "sntns:remora:test:acme:device:DEV2",
             SYSTEM,
             "1970-01-01T00:00:00Z",
             json!({}),

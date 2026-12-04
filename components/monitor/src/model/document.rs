@@ -2,11 +2,11 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-/// The bucket an account's pipelines store what its devices send in --
-/// heartbeats and monitoring documents alike, under the thing named after
-/// the device (every message as a point, the latest as the shadow). An
-/// account whose pipelines store it elsewhere says where.
-pub const DEFAULT_BUCKET: &str = "thing-data";
+/// The bucket remora's own pipeline stores what its devices send in --
+/// heartbeats and monitoring documents alike, under the device itself
+/// (`remora:device:<name>`; every message as a point, the latest as the
+/// shadow). An account that stores it elsewhere says where.
+pub const DEFAULT_BUCKET: &str = "remora-device";
 
 /// What the schemas of a device's own reports are named after, whatever
 /// the store puts in front (a URN): remora-monitord's documents

@@ -8,8 +8,8 @@ use std::{
 use remora_platform_http::test_gateway::TestGateway;
 use serde_json::json;
 
-const BUCKET: &str = "thing-data";
-const DEV1: &str = "sntns:iot:test:acme:thing:DEV1";
+const BUCKET: &str = "remora-device";
+const DEV1: &str = "sntns:remora:test:acme:device:DEV1";
 const SYSTEM: &str = "sntns:catalog:test:acme:schema:remora-monitoring-system-v1";
 const HEALTH: &str = "sntns:catalog:test:acme:schema:remora-monitoring-health-v1";
 const HEARTBEAT: &str = "sntns:catalog:test:acme:schema:remora-device-heartbeat";

@@ -321,11 +321,10 @@ again now, `q` leaves. Colors are 24-bit where the terminal says it shows
 them (`COLORTERM`), the nearest of the 256 otherwise. It needs a terminal:
 scripts use `status` and `graph`.
 
-They are read from the account's `thing-data` bucket, under the thing
-named after the device: where the account's pipelines store what its
-devices send. An account that stores it elsewhere says so with `--bucket`
-(or `RMRA_MONITOR_BUCKET`); `--bucket remora-device` reads the heartbeats
-remora's own pipeline keeps. The store only holds what the bucket's
+They are read from the account's `remora-device` bucket, under the device
+itself (`remora:device:<name>`): where remora's own pipeline stores what
+its devices send. An account that stores it in another bucket says so with
+`--bucket` (or `RMRA_MONITOR_BUCKET`). The store only holds what the bucket's
 retention allows (a month, typically), and a long `--since` reads a lot:
 every document comes in full. The role in use needs read access to that
 bucket in the time series store (`tbss::list-bucket-shadow-schemas`,

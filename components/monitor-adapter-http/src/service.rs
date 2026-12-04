@@ -40,10 +40,6 @@ fn bucket_url(gateway: &Gateway, bucket: &str, what: &[&str]) -> Url {
     )
 }
 
-/// The bucket remora's own pipeline fills (`remora/store-device-heartbeat`):
-/// heartbeats only, under the device itself.
-const DEVICE_BUCKET: &str = "remora-device";
-
 /// How much time is asked of the store at once, to start with: the store
 /// refuses an answer over 4 MiB whole, and a device's documents are a few
 /// kilobytes every few minutes.
@@ -56,14 +52,9 @@ const SHORTEST_WINDOW: Duration = Duration::from_secs(60);
 const SMALL_ANSWER: usize = 1024 * 1024;
 
 /// A device as a bucket's routes take it: `service:type:name`, not the
-/// URN it answers with. An account's pipelines store what a device sends
-/// under the thing named after it; remora's own bucket, under the device.
-fn resource_name(bucket: &str, device: &str) -> String {
-    if bucket == DEVICE_BUCKET {
-        format!("remora:device:{device}")
-    } else {
-        format!("iot:thing:{device}")
-    }
+/// URN it answers with.
+fn resource_name(device: &str) -> String {
+    format!("remora:device:{device}")
 }
 
 /// Whether the store refused an answer for its size.
@@ -109,7 +100,7 @@ impl MonitorGatewayAdapter for MonitorGatewayAdapterImpl {
         let gateway = gateway(context).await?;
         let mut url = bucket_url(&gateway, bucket, &["shadow", "schema"]);
         url.query_pairs_mut()
-            .append_pair("resourceName", &resource_name(bucket, device));
+            .append_pair("resourceName", &resource_name(device));
         let response: model::ListBucketShadowSchemasResponse =
             gateway.get(url).await.map_err(classify)?;
         Ok(response.bucket_shadow_schemas)
@@ -125,7 +116,7 @@ impl MonitorGatewayAdapter for MonitorGatewayAdapterImpl {
         let gateway = gateway(context).await?;
         let mut url = bucket_url(&gateway, bucket, &["shadow"]);
         url.query_pairs_mut()
-            .append_pair("resourceName", &resource_name(bucket, device))
+            .append_pair("resourceName", &resource_name(device))
             .append_pair("schemaName", &schema_name(schema));
         let response = match gateway.get::<model::GetBucketShadowResponse>(url).await {
             Ok(response) => response,
@@ -147,7 +138,7 @@ impl MonitorGatewayAdapter for MonitorGatewayAdapterImpl {
         to: SystemTime,
     ) -> Result<Vec<Sample>> {
         let gateway = gateway(context).await?;
-        let (resource, schema) = (resource_name(bucket, device), schema_name(schema));
+        let (resource, schema) = (resource_name(device), schema_name(schema));
         // A window of time at a time, oldest first: twice as long after a
         // small answer (heartbeats are a month in one), and by halves
         // after one the store finds too large -- never again as long as
@@ -212,8 +203,8 @@ mod tests {
 
     use super::*;
 
-    const BUCKET: &str = "thing-data";
-    const DEV1: &str = "sntns:iot:test:acme:thing:DEV1";
+    const BUCKET: &str = "remora-device";
+    const DEV1: &str = "sntns:remora:test:acme:device:DEV1";
     const SYSTEM: &str = "sntns:catalog:test:acme:schema:remora-monitoring-system-v1";
     const HEARTBEAT: &str = "sntns:catalog:test:acme:schema:remora-device-heartbeat";
 
@@ -253,7 +244,7 @@ mod tests {
         );
         gateway.store_point(
             BUCKET,
-            "sntns:iot:test:acme:thing:DEV2",
+            "sntns:remora:test:acme:device:DEV2",
             HEARTBEAT,
             "1970-01-01T00:02:00Z",
             json!({"interval": 300}),
