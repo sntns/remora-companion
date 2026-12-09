@@ -266,13 +266,15 @@ async fn an_interrupted_upload_resumes_with_the_printed_token() {
     assert!(seen.contains("Resume it with"), "{seen}");
 
     // Nothing committed: the platform only keeps the bytes for a resume.
-    for _ in 0..500 {
-        if gateway.0.lock().unwrap().abandoned_uploads > 0 {
-            break;
-        }
+    // The server sees the dropped connection on its own schedule: give it
+    // time when the whole suite loads the machine.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while gateway.0.lock().unwrap().abandoned_uploads == 0 && tokio::time::Instant::now() < deadline
+    {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert_eq!(gateway.0.lock().unwrap().abandoned_uploads, 1);
+    let abandoned = gateway.0.lock().unwrap().abandoned_uploads;
+    assert_eq!(abandoned, 1);
     assert!(gateway.artifact_bytes("R1", "update-rp5.raucb").is_none());
 
     let token = seen

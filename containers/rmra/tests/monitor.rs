@@ -292,8 +292,13 @@ async fn shows_what_a_device_reports_as_tables_charts_and_json() {
     gateway.0.lock().unwrap().tbss_denied = true;
     let (ok, _, stderr) = run(&["monitor", "status", "DEV1"]).await;
     assert!(!ok);
+    // Who was refused, and what to do about it.
     assert!(
-        stderr.contains("not allowed to read monitoring data"),
+        stderr.contains(
+            "not allowed to read monitoring data: context \"test\" acts as its login (no role), \
+             which has no access to the time series store (bucket \"thing-data\")"
+        ),
         "{stderr}"
     );
+    assert!(stderr.contains("rmra -c <context> monitor"), "{stderr}");
 }

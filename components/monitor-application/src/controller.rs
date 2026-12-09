@@ -32,7 +32,14 @@ impl MonitorControllerImpl {
         device: &str,
     ) -> Result<Vec<(String, String)>> {
         let failed = |report: Report<gateway::Error>| match report.current_context() {
-            gateway::Error::PermissionDenied => report.change_context(Error::Denied(bucket.into())),
+            gateway::Error::PermissionDenied => report.change_context(Error::Denied {
+                bucket: bucket.into(),
+                context: context.context.name.clone(),
+                role: context
+                    .role
+                    .as_ref()
+                    .map(|role| role.display_name().to_owned()),
+            }),
             // No such bucket: nothing was ever stored.
             gateway::Error::NotFound => report.change_context(Error::NoData(device.into())),
             _ => report.change_context(Error::Read(device.into())),
@@ -99,6 +106,40 @@ impl MonitorServiceInterface for MonitorControllerImpl {
         }
         latest.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(latest)
+    }
+
+    async fn document(
+        &self,
+        over: Option<&ContextOverride>,
+        bucket: &str,
+        device: &str,
+        document: &str,
+    ) -> Result<Document> {
+        let context = self
+            .contexts
+            .resolve(over)
+            .await
+            .change_context(Error::Context)?;
+        let missing = || {
+            Report::new(Error::NoDocument {
+                device: device.to_owned(),
+                document: document.to_owned(),
+            })
+        };
+        let (name, schema) = self
+            .documents(&context, bucket, device)
+            .await?
+            .into_iter()
+            .find(|(name, _)| name == document)
+            .ok_or_else(missing)?;
+        let sample = self
+            .gateway
+            .latest(&context, bucket, device, &schema)
+            .await
+            .change_context_lazy(|| Error::Read(device.to_owned()))?
+            // Listed, then gone: expired between the two calls.
+            .ok_or_else(missing)?;
+        Ok(Document::from_sample(&name, &schema, sample))
     }
 
     async fn history(
@@ -346,6 +387,9 @@ mod tests {
             .latest(None, DEFAULT_BUCKET, "DEV1")
             .await
             .unwrap_err();
-        assert!(matches!(report.current_context(), Error::Denied(_)));
+        assert!(matches!(
+            report.current_context(),
+            Error::Denied { role: None, .. }
+        ));
     }
 }
