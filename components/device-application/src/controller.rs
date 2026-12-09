@@ -5,7 +5,7 @@ use remora_context::{application::ContextService, model::ContextOverride};
 use remora_device::{
     adapter::gateway::{self, DeviceGatewayAdapterService},
     application::{DeviceServiceInterface, Error, Result},
-    model::{Device, FactoryDevice, Labels},
+    model::{Device, DeviceStatus, FactoryDevice, Labels},
 };
 use tokio::{sync::Semaphore, task::JoinSet};
 
@@ -50,6 +50,7 @@ impl DeviceServiceInterface for DeviceControllerImpl {
                     name,
                     labels: None,
                     enrolled_at: None,
+                    certificates: None,
                 })
                 .collect());
         }
@@ -81,10 +82,81 @@ impl DeviceServiceInterface for DeviceControllerImpl {
                 }
                 Err(report) => return Err(report.change_context(Error::Get(name))),
             };
-            devices.push((index, Device { name, ..device }));
+            // A listing shows no certificates: don't carry what it fetched.
+            devices.push((
+                index,
+                Device {
+                    name,
+                    certificates: None,
+                    ..device
+                },
+            ));
         }
         devices.sort_by_key(|(index, _)| *index);
         Ok(devices.into_iter().map(|(_, device)| device).collect())
+    }
+
+    async fn get(&self, over: Option<&ContextOverride>, name: &str) -> Result<Device> {
+        let context = self
+            .contexts
+            .resolve(over)
+            .await
+            .change_context(Error::Context)?;
+        self.gateway
+            .get(&context, name)
+            .await
+            .map_err(|report| match report.current_context() {
+                gateway::Error::NotFound => report.change_context(Error::NotFound(name.to_owned())),
+                _ => report.change_context(Error::Get(name.to_owned())),
+            })
+    }
+
+    async fn label(
+        &self,
+        over: Option<&ContextOverride>,
+        name: &str,
+        set: &Labels,
+        unset: &[String],
+    ) -> Result<Device> {
+        let context = self
+            .contexts
+            .resolve(over)
+            .await
+            .change_context(Error::Context)?;
+        self.gateway
+            .update_labels(&context, name, set, unset)
+            .await
+            .map_err(|report| match report.current_context() {
+                gateway::Error::NotFound => report.change_context(Error::NotFound(name.to_owned())),
+                _ => report.change_context(Error::Label(name.to_owned())),
+            })?;
+        self.gateway
+            .get(&context, name)
+            .await
+            .map_err(|report| report.change_context(Error::Get(name.to_owned())))
+    }
+
+    async fn status(
+        &self,
+        over: Option<&ContextOverride>,
+        name: &str,
+        live: bool,
+    ) -> Result<DeviceStatus> {
+        let context = self
+            .contexts
+            .resolve(over)
+            .await
+            .change_context(Error::Context)?;
+        self.gateway
+            .status(&context, name, live)
+            .await
+            .map_err(|report| match report.current_context() {
+                gateway::Error::NotFound => report.change_context(Error::NotFound(name.to_owned())),
+                gateway::Error::FailedPrecondition if !live => {
+                    report.change_context(Error::NoStatusShadow(name.to_owned()))
+                }
+                _ => report.change_context(Error::Status(name.to_owned())),
+            })
     }
 
     async fn delete(&self, over: Option<&ContextOverride>, name: &str) -> Result<()> {
@@ -238,6 +310,27 @@ mod tests {
 
         async fn get(&self, context: &ResolvedContext, name: &str) -> gateway::Result<Device> {
             DeviceGatewayAdapterImpl.get(context, name).await
+        }
+
+        async fn update_labels(
+            &self,
+            context: &ResolvedContext,
+            name: &str,
+            set: &Labels,
+            unset: &[String],
+        ) -> gateway::Result<()> {
+            DeviceGatewayAdapterImpl
+                .update_labels(context, name, set, unset)
+                .await
+        }
+
+        async fn status(
+            &self,
+            context: &ResolvedContext,
+            name: &str,
+            live: bool,
+        ) -> gateway::Result<DeviceStatus> {
+            DeviceGatewayAdapterImpl.status(context, name, live).await
         }
 
         async fn delete(&self, context: &ResolvedContext, name: &str) -> gateway::Result<()> {

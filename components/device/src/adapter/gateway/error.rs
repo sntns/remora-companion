@@ -8,6 +8,10 @@ pub enum Error {
     PermissionDenied,
     #[error("device not found")]
     NotFound,
+    /// The platform cannot answer this way (an account that does not keep
+    /// the state asked for).
+    #[error("the platform cannot answer this")]
+    FailedPrecondition,
     #[error("the platform call failed")]
     Call,
 }

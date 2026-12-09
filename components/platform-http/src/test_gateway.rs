@@ -285,6 +285,14 @@ pub struct State {
     /// When each device was created (enrolled), RFC 3339; absent as for a
     /// device created before the platform kept it.
     pub device_created_at: BTreeMap<String, String>,
+    /// The URNs of each device's certificates, for those that have some.
+    pub device_certificates: BTreeMap<String, Vec<String>>,
+    /// Each device's connection, as its shadow keeps it; a device without
+    /// one never connected. A live answer is the same, as of now.
+    pub device_connections: BTreeMap<String, model::DeviceConnection>,
+    /// The account keeps no connection shadow: a status not asked live is
+    /// refused.
+    pub no_connection_shadow: bool,
     /// The time series store: per bucket, then per `(resource, schema)`,
     /// the points in the order they were stored -- the last one is the
     /// shadow. Fill it with [`TestGateway::store_point`].
@@ -371,8 +379,9 @@ impl TestGateway {
             .route("/remora/v1/device", get(list_devices))
             .route(
                 "/remora/v1/device/{device_name}",
-                get(get_device).delete(delete_device),
+                get(get_device).patch(update_device).delete(delete_device),
             )
+            .route("/remora/v1/device/{device_name}/status", get(device_status))
             .route(
                 "/remora/v1/factory-device",
                 get(list_factory_devices).post(create_factory_device),
@@ -456,8 +465,12 @@ impl TestGateway {
         }
     }
 
+    /// The state, even when a test panicked while holding it: one failed
+    /// assertion must not turn every later request into a panic.
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0.lock().unwrap()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn authenticated(&self) -> Result<(), Response> {
@@ -1089,8 +1102,10 @@ async fn get_device(
     Shared(gateway): Shared<TestGateway>,
     Path(name): Path<String>,
 ) -> Answer<model::GetDeviceResponse> {
-    let labels = gateway
-        .state()
+    // One guard for the whole answer: a second `state()` in the same
+    // expression would wait on the first forever.
+    let state = gateway.state();
+    let labels = state
         .devices
         .get(&name)
         .cloned()
@@ -1099,9 +1114,82 @@ async fn get_device(
         device_descriptor: Some(model::DeviceDescriptor {
             resource: reference(&name),
             labels,
-            certificates: vec![],
-            created_at: gateway.state().device_created_at.get(&name).cloned(),
+            certificates: state
+                .device_certificates
+                .get(&name)
+                .into_iter()
+                .flatten()
+                .map(|urn| model::ResourceReference {
+                    urn: urn.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            created_at: state.device_created_at.get(&name).cloned(),
         }),
+    }))
+}
+
+/// The shadow's connection by default; with `live=true`, the same as the
+/// replicas would answer it now (no date, never stale).
+async fn device_status(
+    Shared(gateway): Shared<TestGateway>,
+    Path(name): Path<String>,
+    RawQuery(query): RawQuery,
+) -> Answer<model::GetDeviceStatusResponse> {
+    let state = gateway.state();
+    if !state.devices.contains_key(&name) {
+        return Err(not_found("device"));
+    }
+    let live = query_value(query.as_deref(), "live").as_deref() == Some("true");
+    if !live && state.no_connection_shadow {
+        return Err(rpc_error(
+            Code::FailedPrecondition,
+            "the device connection shadow is not configured",
+        ));
+    }
+    let mut connection = state
+        .device_connections
+        .get(&name)
+        .cloned()
+        .unwrap_or_default();
+    if live {
+        connection.connected = connection.connected && !connection.stale;
+        if !connection.connected {
+            connection.sessions.clear();
+        }
+        connection.updated_at = None;
+        connection.stale = false;
+        connection.source = "live".into();
+    } else {
+        connection.source = "shadow".into();
+    }
+    Ok(Json(model::GetDeviceStatusResponse {
+        connection: Some(connection),
+    }))
+}
+
+/// Labels only, merged or replaced like the platform's.
+async fn update_device(
+    Shared(gateway): Shared<TestGateway>,
+    Path(name): Path<String>,
+    Json(request): Json<model::UpdateDeviceRequest>,
+) -> Answer<model::DeviceReferenceResponse> {
+    let mut state = gateway.state();
+    let labels = state
+        .devices
+        .get_mut(&name)
+        .ok_or_else(|| not_found("device"))?;
+    if let Some(update) = request.device_labels {
+        if !update.merge {
+            labels.clear();
+        }
+        labels.extend(update.set);
+        for key in update.unset {
+            labels.remove(&key);
+        }
+    }
+    Ok(Json(model::DeviceReferenceResponse {
+        device_reference: reference(&name),
     }))
 }
 

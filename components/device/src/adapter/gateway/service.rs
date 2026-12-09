@@ -1,7 +1,7 @@
 use remora_context::model::ResolvedContext;
 
 use super::error::Result;
-use crate::model::{Device, FactoryDevice, Labels};
+use crate::model::{Device, DeviceStatus, FactoryDevice, Labels};
 
 /// sntns-platform's remora gateway, as far as devices go.
 #[async_trait::async_trait]
@@ -10,6 +10,22 @@ pub trait DeviceGatewayAdapter: Send + Sync {
     async fn list(&self, context: &ResolvedContext, labels: &Labels) -> Result<Vec<String>>;
     /// One device, with its labels and when it enrolled.
     async fn get(&self, context: &ResolvedContext, name: &str) -> Result<Device>;
+    /// Sets (merged into those it has) and removes labels of a device.
+    async fn update_labels(
+        &self,
+        context: &ResolvedContext,
+        name: &str,
+        set: &Labels,
+        unset: &[String],
+    ) -> Result<()>;
+    /// Whether the device is connected: as last reported, or, `live`, as
+    /// the access tier's replicas answer now.
+    async fn status(
+        &self,
+        context: &ResolvedContext,
+        name: &str,
+        live: bool,
+    ) -> Result<DeviceStatus>;
     /// Deletes the device from the account: its operational record only,
     /// never its factory one.
     async fn delete(&self, context: &ResolvedContext, name: &str) -> Result<()>;

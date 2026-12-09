@@ -1,7 +1,7 @@
 use remora_context::model::ContextOverride;
 
 use super::error::Result;
-use crate::model::{Device, FactoryDevice, Labels};
+use crate::model::{Device, DeviceStatus, FactoryDevice, Labels};
 
 /// The device vertical's application-facing port.
 #[async_trait::async_trait]
@@ -15,6 +15,30 @@ pub trait DeviceServiceInterface: Send + Sync {
         labels: &Labels,
         with_labels: bool,
     ) -> Result<Vec<Device>>;
+
+    /// One device, with its labels, when it enrolled and its certificates.
+    async fn get(&self, over: Option<&ContextOverride>, name: &str) -> Result<Device>;
+
+    /// Sets labels on a device (keeping its others) and removes those
+    /// named in `unset`; returns the device as it now is.
+    async fn label(
+        &self,
+        over: Option<&ContextOverride>,
+        name: &str,
+        set: &Labels,
+        unset: &[String],
+    ) -> Result<Device>;
+
+    /// Whether a device is connected, and with which sessions: the last
+    /// state the access tier reported (immediate, may be a few minutes
+    /// behind), or with `live` its replicas asked now (exact; a device not
+    /// connected takes a couple of seconds to be reported so).
+    async fn status(
+        &self,
+        over: Option<&ContextOverride>,
+        name: &str,
+        live: bool,
+    ) -> Result<DeviceStatus>;
 
     /// Deletes a device from the platform -- its operational record, not
     /// its factory one: it is no longer one of the account's devices, and
