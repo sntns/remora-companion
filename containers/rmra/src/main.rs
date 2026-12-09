@@ -59,7 +59,8 @@ enum Commands {
     #[command(subcommand)]
     Channel(remora_channel_application_transport_cli::Command),
 
-    /// List the account's devices, or delete them from the platform.
+    /// List the account's devices, show or label one, whether it is
+    /// connected and the version it runs, or delete them from the platform.
     #[command(subcommand)]
     Device(remora_device_application_transport_cli::Command),
 
@@ -212,7 +213,13 @@ async fn run() {
             verbose,
         ),
         Commands::Device(command) => exit_on_error(
-            remora_device_application_transport_cli::run(command, &services.device, over).await,
+            remora_device_application_transport_cli::run(
+                command,
+                &services.device,
+                &services.monitor,
+                over,
+            )
+            .await,
             verbose,
         ),
         Commands::FactoryDevice(command) => exit_on_error(

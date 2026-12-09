@@ -393,6 +393,53 @@ pub struct DeviceSummary {
     pub resource: Option<ResourceReference>,
 }
 
+/// `sntns.service.remora.v1.DeviceConnectionSession`: one session the
+/// access tier holds for a device (two, briefly, across a reconnect).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeviceConnectionSession {
+    pub session: String,
+    /// The resource name of the credential the session was opened with.
+    pub certificate: String,
+    pub opened_at: Option<String>,
+    /// The last time the device sent anything on the socket.
+    pub last_heard: Option<String>,
+    pub channels_open: i32,
+    /// It has reached its lifetime and takes no new channels.
+    pub draining: bool,
+}
+
+/// `sntns.service.remora.v1.DeviceConnection`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeviceConnection {
+    pub connected: bool,
+    pub sessions: Vec<DeviceConnectionSession>,
+    /// `shadow` (the last state the access tier reported) or `live` (its
+    /// replicas, asked just now).
+    pub source: String,
+    /// When the access tier last reported on the device; a shadow's only.
+    pub updated_at: Option<String>,
+    /// A shadow saying connected that was not refreshed in time: reported
+    /// as not connected.
+    pub stale: bool,
+}
+
+/// `GET /remora/v1/device/{device_name}/status[?live=true]`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GetDeviceStatusResponse {
+    pub connection: Option<DeviceConnection>,
+}
+
+/// `PATCH /remora/v1/device/{device_name}`: its labels, the same update
+/// as a release's.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UpdateDeviceRequest {
+    pub device_labels: Option<ReleaseLabelsUpdate>,
+}
+
 /// `GET /remora/v1/device?deviceLabels[k]=v`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

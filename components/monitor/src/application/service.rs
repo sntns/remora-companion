@@ -19,6 +19,15 @@ pub trait MonitorServiceInterface: Send + Sync {
         device: &str,
     ) -> Result<Vec<Document>>;
 
+    /// The latest `document` (`system`, `network`...) `device` reported:
+    /// its shadow, one document read rather than all of them.
+    async fn document(
+        &self,
+        over: Option<&ContextOverride>,
+        bucket: &str,
+        device: &str,
+        document: &str,
+    ) -> Result<Document>;
     /// Every `document` (`system`, `network`...) `device` reported since
     /// `from`, oldest first.
     async fn history(

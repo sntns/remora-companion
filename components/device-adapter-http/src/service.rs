@@ -2,7 +2,7 @@ use error_stack::{Report, ResultExt};
 use remora_context::model::ResolvedContext;
 use remora_device::{
     adapter::gateway::{DeviceGatewayAdapter, Error, Result},
-    model::{Device, FactoryDevice, Labels},
+    model::{Device, DeviceSession, DeviceStatus, FactoryDevice, Labels, StatusSource},
 };
 use remora_platform_http::{
     model::{self, time_of},
@@ -23,6 +23,7 @@ fn classify(status: Status) -> Report<Error> {
         Code::Unauthenticated => Error::Unauthenticated,
         Code::PermissionDenied => Error::PermissionDenied,
         Code::NotFound => Error::NotFound,
+        Code::FailedPrecondition => Error::FailedPrecondition,
         Code::Unavailable => Error::Unreachable,
         _ => Error::Call,
     };
@@ -61,6 +62,80 @@ impl DeviceGatewayAdapter for DeviceGatewayAdapterImpl {
             name: name.to_owned(),
             labels: Some(descriptor.labels.into_iter().collect()),
             enrolled_at: time_of(descriptor.created_at.as_deref()),
+            certificates: Some(
+                descriptor
+                    .certificates
+                    .into_iter()
+                    .filter_map(|reference| urn(Some(reference)))
+                    .collect(),
+            ),
+        })
+    }
+
+    async fn update_labels(
+        &self,
+        context: &ResolvedContext,
+        name: &str,
+        set: &Labels,
+        unset: &[String],
+    ) -> Result<()> {
+        let gateway = gateway(context).await?;
+        gateway
+            .patch::<_, model::DeviceReferenceResponse>(
+                gateway.url(["remora", "v1", "device", name]),
+                &model::UpdateDeviceRequest {
+                    device_labels: Some(model::ReleaseLabelsUpdate {
+                        set: set.clone().into_iter().collect(),
+                        merge: true,
+                        unset: unset.to_vec(),
+                    }),
+                },
+            )
+            .await
+            .map_err(classify)?;
+        Ok(())
+    }
+
+    async fn status(
+        &self,
+        context: &ResolvedContext,
+        name: &str,
+        live: bool,
+    ) -> Result<DeviceStatus> {
+        let gateway = gateway(context).await?;
+        let mut url = gateway.url(["remora", "v1", "device", name, "status"]);
+        if live {
+            url.query_pairs_mut().append_pair("live", "true");
+        }
+        let connection = gateway
+            .get::<model::GetDeviceStatusResponse>(url)
+            .await
+            .map_err(classify)?
+            .connection
+            .unwrap_or_default();
+        Ok(DeviceStatus {
+            connected: connection.connected,
+            // An answer that does not say is what was asked for.
+            source: match connection.source.as_str() {
+                "live" => StatusSource::Live,
+                "shadow" => StatusSource::Shadow,
+                _ if live => StatusSource::Live,
+                _ => StatusSource::Shadow,
+            },
+            updated_at: time_of(connection.updated_at.as_deref()),
+            stale: connection.stale,
+            sessions: connection
+                .sessions
+                .into_iter()
+                .map(|session| DeviceSession {
+                    session: session.session,
+                    certificate: session.certificate,
+                    opened_at: time_of(session.opened_at.as_deref()),
+                    last_heard: time_of(session.last_heard.as_deref()),
+                    channels_open: session.channels_open.max(0) as u32,
+                    draining: session.draining,
+                })
+                .collect(),
         })
     }
 

@@ -13,6 +13,58 @@ pub struct Device {
     /// bootstrapped, when it enrolled. `None` when not asked for, or not
     /// recorded (a device older than the platform keeping it).
     pub enrolled_at: Option<SystemTime>,
+    /// The URNs of the certificates it reaches the platform with -- more
+    /// than one while it rotates its credential. `None` when not asked for
+    /// (a listing).
+    pub certificates: Option<Vec<String>>,
+}
+
+/// Whether a device is connected to the platform's access tier, and with
+/// which sessions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceStatus {
+    pub connected: bool,
+    /// Where the answer comes from: the last state the access tier reported
+    /// (immediate, possibly a few minutes behind), or its replicas asked
+    /// just now (exact).
+    pub source: StatusSource,
+    /// When the access tier last reported on the device; `None` for a live
+    /// answer, or a device that never connected.
+    pub updated_at: Option<SystemTime>,
+    /// The last state said connected but was not refreshed in time: the
+    /// device is reported as not connected, since nothing confirms it is.
+    pub stale: bool,
+    pub sessions: Vec<DeviceSession>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusSource {
+    Shadow,
+    Live,
+}
+
+impl StatusSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StatusSource::Shadow => "shadow",
+            StatusSource::Live => "live",
+        }
+    }
+}
+
+/// A session the access tier holds for a device: two, briefly, while it
+/// reconnects before its previous socket is reaped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSession {
+    pub session: String,
+    /// The certificate the session was opened with; empty when not said.
+    pub certificate: String,
+    pub opened_at: Option<SystemTime>,
+    /// The last time the device sent anything.
+    pub last_heard: Option<SystemTime>,
+    pub channels_open: u32,
+    /// It has reached its lifetime and takes no new channels.
+    pub draining: bool,
 }
 
 /// A device the account manufactured: its factory record, by the same
