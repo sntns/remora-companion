@@ -296,7 +296,7 @@ async fn shows_what_a_device_reports_as_tables_charts_and_json() {
     assert!(
         stderr.contains(
             "not allowed to read monitoring data: context \"test\" acts as its login (no role), \
-             which has no access to the time series store (bucket \"thing-data\")"
+             which has no access to the time series store (bucket \"remora-device\")"
         ),
         "{stderr}"
     );
