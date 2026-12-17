@@ -36,7 +36,7 @@ mod tests {
     fn a_refusal_names_the_role_refused() {
         let denied = |role: Option<&str>| {
             Error::Denied {
-                bucket: "thing-data".into(),
+                bucket: "remora-device".into(),
                 context: "support".into(),
                 role: role.map(Into::into),
             }
